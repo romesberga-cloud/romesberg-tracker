@@ -425,7 +425,7 @@ html,body{height:100%;background:var(--navy);color:var(--white);font-family:'Int
     <div class="modal-title">Edit Session</div>
     <div id="edit-session-content"></div>
     <button class="btn btn-primary" style="margin-top:16px" onclick="saveEditedSession()">Save Changes</button>
-    <button class="btn btn-outline" onclick="closeModal('modal-edit-session')">Cancel</button>
+    <button class="btn btn-outline" onclick="editingMode=false;closeModal('modal-edit-session')">Cancel</button>
   </div>
 </div>
 
@@ -985,6 +985,7 @@ function renderLastSession() {
 
 // ─── LOG ──────────────────────────────────────────────────
 function renderLogScreen() {
+  editingMode = false;
   document.getElementById('log-date').value = localDateStr(new Date());
   document.getElementById('log-user-label').textContent = users[currentUser]?.name || '';
   const plan = plans[currentUser] || {days:[]};
