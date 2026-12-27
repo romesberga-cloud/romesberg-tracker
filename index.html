@@ -893,13 +893,16 @@ function lastTime(uid, name) {
   const s = getUserSessions(uid).filter(s => s.type==='gym' && (s.exercises||[]).some(e => e.name===name && e.sets?.length)).sort(byDate).pop();
   return s ? {session:s, sets:s.exercises.find(e => e.name===name).sets} : null;
 }
+function isStale(s) { return (new Date(localDateStr(new Date())+'T00:00:00') - new Date(s.date+'T00:00:00')) / 864e5 > 21; }
+function recentSets(name) { const l = lastTime(currentUser, name); return l && !isStale(l.session) ? l.sets : []; }
 function lastTimeHtml(ex) {
   const l = lastTime(currentUser, ex.name);
   if (!l) return '';
   const d = new Date(l.session.date+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
   let tip = '';
   const top = ex.secs ? (ex.secsMax||ex.secs) : (ex.repsMax||ex.reps);
-  if (l.session.pain) tip = 'Pain was noted last time. Hold or lower the load.';
+  if (isStale(l.session)) tip = 'It has been over 3 weeks. Start lighter, around 60% of this, and build back up.';
+  else if (l.session.pain) tip = 'Pain was noted last time. Hold or lower the load.';
   else if (top && !ex.aerobic && l.session.effort !== 'hard' && l.sets.length >= (ex.sets||1) && l.sets.every(s => (ex.secs ? s.secs : s.reps) >= top))
     tip = l.sets[0].weight ? 'Hit every rep. If form was clean, try about 5 lb more.' : ex.secs ? 'Hit every hold. Add 5 seconds.' : 'Hit every rep. Add a rep or two, or a little weight.';
   return `<div class="ex-last"><b>Last time (${d}):</b> ${esc(l.sets.map(setText).join(', '))}${tip ? `<div class="ex-tip">${tip}</div>` : ''}</div>`;
@@ -1337,7 +1340,7 @@ function renderSets(ei) {
   const aerobic = ex && ex.aerobic;
   const timed = isTimed(ex.name);
   const key = timed ? 'secs' : 'reps', unit = timed ? 'sec' : 'reps';
-  const goal = (timed ? ex.secs : ex.reps) || '', prev = lastTime(currentUser, ex.name)?.sets || [];
+  const goal = (timed ? ex.secs : ex.reps) || '', prev = recentSets(ex.name);
   // Headers
   const headers = document.createElement('div');
   if (aerobic) {
@@ -1373,7 +1376,7 @@ function toggleSetDone(ei, si) {
   s.done = !s.done;
   // Checking off a blank set fills in the numbers shown in grey
   if (s.done && !s[key]) s[key] = String(ex[key] || '');
-  if (s.done && !s.weight && !ex.aerobic) { const p = lastTime(currentUser, ex.name)?.sets || []; s.weight = String((p[si]||p.at(-1))?.weight || ''); }
+  if (s.done && !s.weight && !ex.aerobic) { const p = recentSets(ex.name); s.weight = String((p[si]||p.at(-1))?.weight || ''); }
   renderSets(ei); stashDraft();
 }
 function deleteSet(ei, si) { if (!logSetData[ei] || logSetData[ei].length <= 1) return; logSetData[ei].splice(si, 1); renderSets(ei); stashDraft(); }
