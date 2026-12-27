@@ -846,6 +846,13 @@ function buildNewPlan(key, startDate) {
   const [tue, thu] = NEW_PLANS[key];
   return {version:PLAN_VERSION, startDate, days:[mk('Tuesday Strength',2,PLAN_NOTES.tue,tue), mk('Thursday Strength',4,PLAN_NOTES.thu,thu)]};
 }
+// Optional weekend workouts: always offered to the kids, start empty, never part of the plan itself
+const WEEKEND_NOTE = 'Optional, when there is no tournament. Tap Add Exercise to pick what you did. Keep it lighter than Tuesday and Thursday, and avoid hard leg work on both weekend days.';
+const WEEKEND_DAYS = [['Saturday Workout',6],['Sunday Workout',0]].map(([name,weekday]) => ({name, weekday, optional:true, note:WEEKEND_NOTE, warmup:PLAN_WARMUP, suggestedCategory:'Core', exercises:[]}));
+function logPlan(uid) {
+  const p = plans[uid] || {days:[]};
+  return p.version === PLAN_VERSION ? {...p, days:[...p.days, ...WEEKEND_DAYS]} : p;
+}
 const athleteKey = uid => (users[uid]?.name || '').toLowerCase().trim().split(/\s+/)[0];
 function pendingPlanUsers() { return Object.keys(users).filter(id => NEW_PLANS[athleteKey(id)] && plans[id]?.version !== PLAN_VERSION); }
 function renderPlanUpdate() {
@@ -930,7 +937,7 @@ function loadDraft(uid) {
   draftReady = false;
   const today = localDateStr(new Date());
   if (!draftTouched(drafts[uid])) drafts[uid] = null;
-  const days = plans[uid]?.days || [];
+  const days = logPlan(uid).days;
   const wd = days.findIndex(x => x.weekday === new Date().getDay());
   const d = drafts[uid] || (drafts[uid] = {date:today, type:'gym', day:Math.max(wd,0), days:{}});
   if (d.day >= days.length) d.day = 0;
@@ -945,7 +952,7 @@ function openLogDay(i) {
   currentLogDayIndex = i;
   const d = drafts[currentUser], saved = d.days[i];
   if (dayTouched(saved)) { logExercises = saved.ex; logSetData = saved.sets; logEdited = !!saved.edited; return; }
-  const plan = plans[currentUser];
+  const plan = logPlan(currentUser);
   logEdited = false; logSetData = {};
   logExercises = (plan?.days?.[i]?.exercises || []).map(e => ({...e, sets:targetSets(e, plan), category:e.category || categoryOf(e.name), aerobic:isAerobic(e.name)}));
   logExercises.forEach((e, ei) => { logSetData[ei] = Array.from({length:e.sets||1}, blankSet); });
@@ -1250,7 +1257,7 @@ function renderLogScreen() {
   Object.entries(users).forEach(([id,u]) => { const b = document.createElement('button'); b.textContent = u.name; b.className = id === currentUser ? 'active' : ''; b.onclick = () => { if (id !== currentUser) { setUser(id); document.querySelector('#screen-log .scroll-area').scrollTop = 0; } }; at.appendChild(b); });
   selectSessionType(currentSessionType);
   renderCheckin();
-  const plan = plans[currentUser] || {days:[]};
+  const plan = logPlan(currentUser);
   // Day row
   const dayRow = document.getElementById('log-day-row');
   dayRow.innerHTML = '';
@@ -1272,7 +1279,7 @@ function renderLogScreen() {
 }
 
 function renderDayFocus() {
-  const plan = plans[currentUser] || {days:[]};
+  const plan = logPlan(currentUser);
   const day = plan.days[currentLogDayIndex];
   const area = document.getElementById('day-focus-area');
   if (!day) { area.innerHTML = ''; return; }
@@ -1390,7 +1397,7 @@ function openExercisePicker() {
 
 function renderExercisePicker() {
   const query = (document.getElementById('ex-search')?.value || '').toLowerCase().trim();
-  const plan = plans[currentUser] || {days:[]};
+  const plan = logPlan(currentUser);
   const day = plan.days[currentLogDayIndex];
   const suggested = day?.suggestedCategory || '';
   const lib = getExerciseLibrary();
@@ -1486,7 +1493,7 @@ function selectSessionType(type) {
 }
 
 async function saveSession() {
-  const plan = plans[currentUser] || {days:[]};
+  const plan = logPlan(currentUser);
   const day = plan.days[currentLogDayIndex];
   stashDraft();
   const uid = currentUser, d = drafts[uid];
