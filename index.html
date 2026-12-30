@@ -841,7 +841,44 @@ const NEW_PLANS = {
   carter:[['broad','goblet','pushup','rdl','csRow','split','calf','bridge','deadBug','sprint'],
           ['boundSprint','kb','hkPress','stepUp','floorPress','row','splitHold','copen']]
 };
+// ─── AUSTIN & MELISSA: MON/WED/FRI PLAN (Jan 2027) ────────
+// First three exercises each day go from 2 to 3 sets two weeks after the start (Jan 18)
+const ADULT_VERSION = 'mwf-2027-01', ADULT_START = '2027-01-04';
+const ADULT_WARMUP = '5 minutes of easy walking, then a few slow bodyweight sit-to-stands from the bench.';
+const ADULT_NOTE = 'Leave 2–3 good reps in the tank and keep every rep pain-free. If a joint or your back complains, go lighter, shorten the movement or skip it.';
+const AX = {
+  goblet:{...SX.goblet, reps:10, cue:'Sit down to the bench, then stand up'},
+  floorPress:{...SX.floorPress, reps:10, repsMax:undefined},
+  row:SX.row,
+  bridge:SX.bridge,
+  deadBug:{...SX.deadBug, reps:6},
+  rdl:{...SX.rdl, reps:10},
+  press:{name:'DB Shoulder Press',category:'Shoulders',reps:10,cue:'Seated, back against the bench',video:YT('WKEl69bIGus')},
+  pullApart:SX.pullApart,
+  bandWalk:{name:'Band Lateral Walk',category:'Core',reps:10,per:'each way',cue:'Small steps, slight knee bend',video:YT('cbDudaLroVs')},
+  carry:{name:'DB Farmer Carry',category:'Core',secs:30,cue:'Stand tall, walk slowly',video:YT('OalyeWGbRb0')},
+  kb:{...SX.kb, cue:'Deadlift only, no swings. Hips back, flat back. Video also shows the swing'},
+  pushup:{...SX.pushup, reps:8, repsMax:undefined, cue:'Hands on the bench, body in a straight line'},
+  csRow:SX.csRow,
+  pallof:{name:'Pallof Press',category:'Core',reps:10,per:'per side',cue:"Press straight out, don't let the band twist you",video:YT('P16SQlmWj1o')}
+};
+const ADULT_DAYS = [
+  {name:'Monday Strength', weekday:1, ids:['goblet','floorPress','row','bridge','deadBug']},
+  {name:'Wednesday Strength', weekday:3, ids:['rdl','press','pullApart','bandWalk','carry']},
+  {name:'Friday / Saturday Strength', weekday:5, altWeekday:6, ids:['kb','pushup','csRow','goblet','pallof']}
+];
+function buildAdultPlan() {
+  return {version:ADULT_VERSION, startDate:ADULT_START, days:ADULT_DAYS.map(({ids, ...d}) => ({...d, suggestedCategory:'Legs', warmup:ADULT_WARMUP,
+    note:ADULT_NOTE + (d.altWeekday ? ' Can’t do it Friday? Do it Saturday instead.' : ''),
+    exercises:ids.map((k,i) => {
+      const {sets2, repsMax, ...e} = AX[k];
+      return {...e, ...(repsMax ? {repsMax} : {}), sets:2, ...(i < 3 ? {sets2:3} : {})};
+    })}))};
+}
+const planVersionFor = key => NEW_PLANS[key] ? PLAN_VERSION : ['austin','melissa'].includes(key) ? ADULT_VERSION : null;
+
 function buildNewPlan(key, startDate) {
+  if (planVersionFor(key) === ADULT_VERSION) return buildAdultPlan();
   const mk = (name, weekday, note, ids) => ({name, weekday, note, warmup:PLAN_WARMUP, suggestedCategory:'Legs', exercises: ids.map(k => ({...SX[k]}))});
   const [tue, thu] = NEW_PLANS[key];
   return {version:PLAN_VERSION, startDate, days:[mk('Tuesday Strength',2,PLAN_NOTES.tue,tue), mk('Thursday Strength',4,PLAN_NOTES.thu,thu)]};
@@ -854,11 +891,11 @@ function logPlan(uid) {
   return p.version === PLAN_VERSION ? {...p, days:[...p.days, ...WEEKEND_DAYS]} : p;
 }
 const athleteKey = uid => (users[uid]?.name || '').toLowerCase().trim().split(/\s+/)[0];
-function pendingPlanUsers() { return Object.keys(users).filter(id => NEW_PLANS[athleteKey(id)] && plans[id]?.version !== PLAN_VERSION); }
+function pendingPlanUsers() { return Object.keys(users).filter(id => { const v = planVersionFor(athleteKey(id)); return v && plans[id]?.version !== v; }); }
 function renderPlanUpdate() {
   const el = document.getElementById('home-plan-update');
   const ids = users[currentUser]?.admin ? pendingPlanUsers() : [];
-  el.innerHTML = ids.length ? `<div class="card card-blue"><div style="font-weight:600;margin-bottom:4px">New Tuesday/Thursday plan</div><div style="font-size:13px;color:var(--slate);line-height:1.5;margin-bottom:12px">Replaces the current plan days for ${ids.map(i=>esc(users[i].name)).join(' and ')}. Logged sessions stay.</div><button class="btn btn-primary" id="load-plan-btn" onclick="loadNewPlans()">Load new plan</button></div>` : '';
+  el.innerHTML = ids.length ? `<div class="card card-blue"><div style="font-weight:600;margin-bottom:4px">New workout plan</div><div style="font-size:13px;color:var(--slate);line-height:1.5;margin-bottom:12px">Replaces the current plan days for ${ids.map(i=>esc(users[i].name)).join(' and ')}. Logged sessions stay.</div><button class="btn btn-primary" id="load-plan-btn" onclick="loadNewPlans()">Load new plan</button></div>` : '';
 }
 async function loadNewPlans() {
   const btn = document.getElementById('load-plan-btn'); btn.disabled = true;
@@ -938,7 +975,10 @@ function loadDraft(uid) {
   const today = localDateStr(new Date());
   if (!draftTouched(drafts[uid])) drafts[uid] = null;
   const days = logPlan(uid).days;
-  const wd = days.findIndex(x => x.weekday === new Date().getDay());
+  const dow = new Date().getDay(), since = new Date(); since.setDate(since.getDate() - 3);
+  let wd = days.findIndex(x => x.weekday === dow);
+  // Friday's workout moves to Saturday only if it hasn't been logged yet
+  if (wd < 0) wd = days.findIndex(x => x.altWeekday === dow && !getUserSessions(uid).some(s => s.dayName === x.name && s.date >= localDateStr(since)));
   const d = drafts[uid] || (drafts[uid] = {date:today, type:'gym', day:Math.max(wd,0), days:{}});
   if (d.day >= days.length) d.day = 0;
   currentSessionType = d.type; logEffort = d.effort || ''; logPain = !!d.pain;
